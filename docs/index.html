@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order Matching Engine Project</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: one reading column with a sticky section nav; light theme only (project house style). */
+:root {
+  --bg: #faf9f5;
+  --surface: #ffffff;
+  --ink: #2b2420;
+  --muted: #6f6359;
+  --line: #e7e1d8;
+  --accent: #b4552d;
+  --caramel: #d4a27f;
+  --caramel-soft: #f4e8dd;
+  --bid: #2a78d6;
+  --ask: #d97757;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font-body); }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+code, pre { font-family: var(--font-mono); font-size: 0.88em; }
+code { background: var(--caramel-soft); padding: 0.1em 0.35em; border-radius: 4px; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 2.9rem); font-weight: 700; letter-spacing: -0.02em; }
+h2 { font-size: 1.65rem; font-weight: 700; letter-spacing: -0.01em; }
+h3 { font-size: 1.15rem; font-weight: 600; }
+p { margin: 0; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+.prose { max-width: 68ch; }
+
+/* nav */
+nav.top { position: sticky; top: 0; z-index: 10; background: rgba(250,249,245,0.94); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+nav.top .wrap { display: flex; gap: 18px; overflow-x: auto; padding-top: 10px; padding-bottom: 10px; white-space: nowrap; font-size: 0.9rem; }
+nav.top a { color: var(--muted); text-decoration: none; font-weight: 500; }
+nav.top a:hover { color: var(--accent); }
+nav.top .brand { color: var(--ink); font-weight: 700; margin-right: 6px; }
+
+/* sections */
+header.hero { padding: 48px 0 32px; }
+header.hero .lead { font-size: 1.15rem; color: var(--muted); margin-top: 14px; max-width: 62ch; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 28px; }
+.fact { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.fact b { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; color: var(--ink); }
+.fact span { color: var(--muted); font-size: 0.9rem; }
+section { padding: 44px 0; border-top: 1px solid var(--line); scroll-margin-top: 48px; }
+section > .wrap > h2 { margin-bottom: 8px; }
+.sub { color: var(--muted); margin-bottom: 24px; max-width: 68ch; }
+.stack { display: grid; gap: 16px; }
+
+/* pipeline */
+.pipeline { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 8px; }
+.stage { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--caramel); border-radius: 8px; padding: 12px; position: relative; }
+.stage b { display: block; font-size: 0.95rem; }
+.stage small { color: var(--muted); display: block; margin-top: 4px; line-height: 1.4; }
+.stage code { font-size: 0.78em; }
+.stage:not(:last-child)::after { content: "→"; position: absolute; right: -10px; top: 50%; transform: translate(50%, -50%); color: var(--accent); font-weight: 700; }
+@media (max-width: 760px) { .pipeline { grid-template-columns: 1fr; } .stage:not(:last-child)::after { content: "↓"; right: 50%; top: auto; bottom: -14px; transform: translateX(50%); } }
+
+/* tables */
+.tbl { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; background: var(--caramel-soft); }
+tr:last-child td { border-bottom: none; }
+td.num { font-variant-numeric: tabular-nums; }
+
+/* order book demo */
+.demo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 760px) { .demo { grid-template-columns: 1fr; } }
+.book { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; font-variant-numeric: tabular-nums; }
+.book .row { display: grid; grid-template-columns: 1fr 90px 60px; align-items: center; gap: 10px; padding: 4px 0; font-family: var(--font-mono); font-size: 0.9rem; }
+.book .bar { height: 14px; border-radius: 0 4px 4px 0; transition: width 0.35s ease; }
+.book .ask .bar { background: var(--ask); }
+.book .bid .bar { background: var(--bid); }
+.book .row.hit { background: var(--caramel-soft); border-radius: 4px; }
+.book .mid { border-top: 1px dashed var(--line); margin: 6px 0; padding-top: 6px; color: var(--muted); font-size: 0.85rem; font-family: var(--font-body); }
+.book .label { font-size: 0.75rem; color: var(--muted); font-family: var(--font-body); }
+.controls { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+button { font: 600 0.92rem var(--font-body); padding: 9px 14px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+button.ghost { background: transparent; color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: default; }
+.log { font-family: var(--font-mono); font-size: 0.86rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-height: 92px; }
+.log div { padding: 2px 0; }
+
+/* phases */
+.phase { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 22px; display: grid; gap: 14px; }
+.phase-head { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
+.phase-num { font-family: var(--font-mono); font-weight: 500; color: var(--accent); font-size: 0.9rem; }
+.tag { font-size: 0.78rem; font-weight: 600; color: var(--accent); background: var(--caramel-soft); border-radius: 999px; padding: 2px 10px; }
+.phase .goal { font-size: 1.02rem; }
+.cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; }
+@media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+.k { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+ol, ul { margin: 0; padding-left: 1.25em; }
+li { margin: 3px 0; }
+.check { border-left: 3px solid var(--caramel); padding: 2px 0 2px 12px; }
+details { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--bg); }
+details + details { margin-top: 8px; }
+summary { cursor: pointer; font-weight: 500; }
+details[open] summary { margin-bottom: 6px; color: var(--accent); }
+.interview { background: var(--caramel-soft); border-radius: 8px; padding: 12px 14px; font-size: 0.95rem; }
+
+/* charts */
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+@media (max-width: 760px) { .charts { grid-template-columns: 1fr; } }
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+.chart h3 { font-size: 1rem; }
+.chart .unit { color: var(--muted); font-size: 0.85rem; margin: 2px 0 12px; }
+.hbar { display: grid; grid-template-columns: 130px 1fr 64px; gap: 10px; align-items: center; padding: 5px 0; font-size: 0.9rem; position: relative; }
+.hbar .track { height: 18px; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), var(--line) calc(25% - 1px) 25%); border-radius: 0 4px 4px 0; }
+.hbar .fill { height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+.hbar.ref .fill { background: var(--caramel); }
+.hbar .v { font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); }
+.hbar .tip { position: absolute; left: 140px; top: -30px; background: var(--ink); color: #fff; font-size: 0.8rem; padding: 4px 8px; border-radius: 6px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.hbar:hover .tip, .hbar:focus-within .tip { opacity: 1; }
+.note { color: var(--muted); font-size: 0.88rem; margin-top: 10px; }
+
+/* code + repo */
+.code { position: relative; }
+pre { background: #2b2420; color: #f4ece4; padding: 14px 16px; border-radius: 8px; overflow-x: auto; margin: 0; line-height: 1.5; }
+pre .c { color: #c8a98e; }
+.copy { position: absolute; top: 8px; right: 8px; padding: 4px 10px; font-size: 0.78rem; background: #4a3e36; border-color: #4a3e36; }
+.tree { display: grid; gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.tree .r { display: grid; grid-template-columns: 220px 1fr; gap: 14px; padding: 9px 14px; border-bottom: 1px solid var(--line); font-size: 0.93rem; }
+.tree .r:last-child { border-bottom: none; }
+.tree .r code { background: none; padding: 0; font-weight: 500; color: var(--accent); }
+@media (max-width: 600px) { .tree .r { grid-template-columns: 1fr; gap: 2px; } }
+.steps { counter-reset: s; display: grid; gap: 14px; }
+.step { display: grid; grid-template-columns: 34px 1fr; gap: 14px; }
+.step::before { counter-increment: s; content: counter(s); width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 0.9rem; }
+.step > div { display: grid; gap: 8px; min-width: 0; }
+.cv-entry { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: grid; gap: 8px; }
+.cv-entry .title { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+.cv-entry .title b { font-size: 1.05rem; }
+.cv-entry .title span { color: var(--muted); font-size: 0.9rem; }
+.cv-entry ul { display: grid; gap: 4px; }
+.ph { background: var(--caramel-soft); color: var(--accent); border-radius: 4px; padding: 0 4px; font-weight: 600; font-size: 0.92em; }
+#cv .stack { align-content: start; }
+.checklist { list-style: none; padding: 0; display: grid; gap: 6px; }
+.checklist li::before { content: "☐"; color: var(--accent); margin-right: 8px; }
+.deeper { border-top: 1px dashed var(--line); padding-top: 12px; display: grid; gap: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 0.82rem; border: 1px solid var(--caramel); color: var(--ink); background: var(--bg); border-radius: 999px; padding: 3px 10px; }
+.variant { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 14px 16px; }
+footer { padding: 30px 0 50px; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+
+<nav class="top" aria-label="Sections">
+  <div class="wrap">
+    <a class="brand" href="#overview">Order Matching Engine</a>
+    <a href="#build">Build</a>
+    <a href="#concepts">Concepts</a>
+    <a href="#workflow">Workflow</a>
+    <a href="#phases">Phases</a>
+    <a href="#structures">Data structures</a>
+    <a href="#rules-variants">Variant rules</a>
+    <a href="#rules">Ground rules</a>
+    <a href="#repo">Repo guide</a>
+    <a href="#cv">CV</a>
+  </div>
+</nav>
+
+<header class="hero" id="overview">
+  <div class="wrap">
+    <h1>Build the core of a stock exchange</h1>
+    <p class="lead">A guided Python project: build a limit order book and a matching engine, replay a real NASDAQ trading day through it, check it against the exchange's own records, then measure and speed it up. No finance background needed.</p>
+    <div class="facts">
+      <div class="fact"><b>5 phases</b><span>design, build, test, validate, demo</span></div>
+      <div class="fact"><b>100%</b><span>target match with the exchange's book</span></div>
+      <div class="fact"><b>~100,000</b><span>real messages per second is possible in plain Python</span></div>
+      <div class="fact"><b>Checkpoint tests</b><span>for every phase, so you know when you're done</span></div>
+    </div>
+  </div>
+</header>
+
+<section id="why">
+  <div class="wrap stack">
+    <h2>Why this project</h2>
+    <div class="prose stack">
+      <p><strong>It's an implementation project.</strong> The rules are fully defined; the challenge is building them correctly and making them fast.</p>
+      <p><strong>It's a common interview topic.</strong> "Design an order book" and "design an exchange" are classic questions for software engineers and quant developers at trading firms, banks and fintechs.</p>
+      <p><strong>It teaches what interviews test.</strong> Choosing data structures from how often each operation happens, testing beyond the obvious cases, debugging against real data, and measuring performance instead of guessing.</p>
+      <p><strong>It ends with evidence.</strong> A public repo with tests, a validation result, benchmark numbers and a demo, plus a CV line with real numbers in it.</p>
+    </div>
+  </div>
+</section>
+
+<section id="build">
+  <div class="wrap">
+    <h2>What you'll build</h2>
+    <p class="sub">Five small parts that pass data along in order. Each is built and tested on its own before the next one starts.</p>
+    <div class="pipeline">
+      <div class="stage"><b>Order</b><small>id, side, price, quantity, time</small><small><code>engine/order.py</code></small></div>
+      <div class="stage"><b>Order book</b><small>buy and sell orders grouped by price, in arrival order</small><small><code>order_book.py</code></small></div>
+      <div class="stage"><b>Matching engine</b><small>matches new orders by price-time priority, logs trades</small><small><code>matching_engine.py</code></small></div>
+      <div class="stage"><b>Data replay</b><small>feeds every event of a real trading day through the engine</small><small><code>data/replay.py</code></small></div>
+      <div class="stage"><b>Validation &amp; speed</b><small>compares with the exchange's book; benchmarks and profiles</small><small><code>scripts/</code></small></div>
+    </div>
+  </div>
+</section>
+
+<section id="concepts">
+  <div class="wrap">
+    <h2>Key concepts</h2>
+    <p class="sub">These eight terms are all the finance the project needs.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td>Order book</td><td>All open buy and sell orders for one stock, grouped by price</td></tr>
+        <tr><td>Bid / ask</td><td>The highest price someone will buy at / the lowest price someone will sell at</td></tr>
+        <tr><td>Spread</td><td>Ask minus bid</td></tr>
+        <tr><td>Limit order</td><td>"Buy 100 at £10 or less": waits in the book if it can't trade immediately</td></tr>
+        <tr><td>Market order</td><td>"Buy 100 now at whatever price": trades at once against the book</td></tr>
+        <tr><td>Price-time priority</td><td>Best price first; at the same price, the earliest order first</td></tr>
+        <tr><td>Trade (fill)</td><td>A new order meeting a resting one; can be partial</td></tr>
+        <tr><td>Cancel</td><td>Removing all or part of a resting order before it trades</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3 style="margin:32px 0 6px">Try it: a market order walks the book</h3>
+    <p class="sub">The book holds sells of 50 at £10.02 and 30 at £10.03. Send a market order to buy 60 and watch it fill in price-time order.</p>
+    <div class="demo">
+      <div class="book" id="book" aria-live="polite"></div>
+      <div>
+        <div class="controls">
+          <button id="step" type="button">Send market buy 60, step by step</button>
+          <button id="reset" type="button" class="ghost">Reset</button>
+        </div>
+        <div class="log" id="log"><div style="color:var(--muted)">Trades will appear here.</div></div>
+        <p class="note">Each trade happens at the resting order's price. The best price goes first; at one price, the earliest order goes first.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="workflow">
+  <div class="wrap">
+    <h2>How the project runs: design to demo</h2>
+    <p class="sub">The phases follow the order real software teams work in. Each one leaves an artifact in the repo, and those artifacts are what you point to in an interview.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Phase</th><th>Workflow stage</th><th>Artifact in the repo</th><th>Done when</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Understand &amp; design</td><td>Design doc, worked examples, <code>Order</code> class</td><td>A small book can be matched by hand, with reasons</td></tr>
+        <tr><td>2</td><td>Build the core</td><td>Order book, its tests, the data structure decision</td><td>Book tests pass</td></tr>
+        <tr><td>3</td><td>Test</td><td>Matching engine, edge-case tests, a reviewed pull request</td><td>All matching tests pass</td></tr>
+        <tr><td>4</td><td>Integrate &amp; validate</td><td>Replay script, one GitHub issue per mismatch, the match rate</td><td>Rebuilt book matches, or every mismatch is explained</td></tr>
+        <tr><td>5</td><td>Measure &amp; demo</td><td>Benchmark results, profile, README, demo script</td><td>Repo is ready to link on a CV</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section id="phases">
+  <div class="wrap">
+    <h2>The five phases</h2>
+    <p class="sub">Each phase has a goal, steps, a checkpoint, the files you write and the checkpoint test that checks them, and questions to answer out loud. The answers are folded: try first.</p>
+    <div class="stack">
+
+      <article class="phase" id="phase-1">
+        <div class="phase-head"><span class="phase-num">PHASE 1</span><h3>Understand &amp; design</h3><span class="tag">Design</span></div>
+        <p class="goal">You can match a small order book by hand, a design doc exists before any engine code, and the repo is on GitHub with the <code>Order</code> class.</p>
+        <div class="cols">
+          <div><div class="k">Steps</div><ol>
+            <li>Match three books by hand on paper. Include two orders queued at one price, and a limit order that partly fills and rests.</li>
+            <li>Write <code>docs/DESIGN.md</code> sections 1–4: goal, requirements, interfaces, and which operations happen most often.</li>
+            <li>Create the repo with the folder layout from the repo guide below.</li>
+            <li>On a branch, write <code>Order</code> and its tests; open a pull request and merge it.</li>
+            <li>Read the <a href="https://php.lobsterdata.com/info/DataStructure.php">LOBSTER data format</a>, which you'll need in phase 4.</li>
+          </ol></div>
+          <div class="stack">
+            <div class="check"><div class="k">Checkpoint</div>Three worked examples; design doc sections 1–4; <code>Order</code> tests pass; repo on GitHub.</div>
+            <div><div class="k">You write</div><code>engine/order.py</code>, <code>tests/test_phase1_order.py</code>, <code>docs/DESIGN.md</code> · check with <code>tests/checkpoints/test_phase1_order.py</code></div>
+          </div>
+        </div>
+        <div><div class="k">Check your understanding</div>
+          <details><summary>Why store prices as integers, not floats?</summary>Floats are binary fractions, so 0.1 + 0.2 ≠ 0.3. Equal prices must compare equal, or price-time priority breaks. Exchanges and LOBSTER use integer ticks (LOBSTER stores dollars × 10,000).</details>
+          <details><summary>What happens to the unfilled part of a market order?</summary>It's dropped (cancelled back to the sender). It has no price, so there's nowhere to rest it.</details>
+          <details><summary>Why write the design doc before the code?</summary>Ideas are cheap to change on paper; written requirements turn into tests; a reviewer can spot problems before any code exists.</details>
+        </div>
+        <div class="interview"><strong>Interview angle.</strong> "Walk me through what happens when a market order arrives." Answer with a worked example: which levels it touches, in what order, at what prices.</div>
+        <div class="deeper"><div class="k">Go deeper · <a href="KNOWLEDGE.md#phase-1-representing-orders">KNOWLEDGE.md</a></div><div class="chips"><span class="chip">Floats vs integer ticks vs decimals</span><span class="chip">Sequence numbers vs timestamps</span><span class="chip">Order lifecycle</span><span class="chip">Order types: IOC, FOK, stop</span><span class="chip">Python dataclass(slots) and IntEnum</span><span class="chip">C++ struct and enum class</span></div></div>
+      </article>
+
+      <article class="phase" id="phase-2">
+        <div class="phase-head"><span class="phase-num">PHASE 2</span><h3>Order book: choosing the data structure</h3><span class="tag">Build</span></div>
+        <p class="goal">An order book with add, cancel (full and partial), best bid, best ask and spread, all tested, with the data structure choice written into the design doc.</p>
+        <div class="cols">
+          <div><div class="k">Steps</div><ol>
+            <li>List what the book does most: about half of all messages are new orders and a third are cancels. So it must be fast at finding the best price, finding an order by id, and removing an order from the middle of a queue.</li>
+            <li>Compare the options in the <a href="#structures">data structures</a> section; pick one for each need.</li>
+            <li>Write the tests first: resting orders, best prices, spread, a partial cancel that keeps queue position, an unknown cancel that fails cleanly.</li>
+            <li>Implement until the tests pass; record your decision and reasons in the design doc.</li>
+          </ol></div>
+          <div class="stack">
+            <div class="check"><div class="k">Checkpoint</div>Book tests pass; design doc section 5 written.</div>
+            <div><div class="k">You write</div><code>engine/order_book.py</code>, <code>tests/test_phase2_order_book.py</code>, one structure in <code>engine/alternatives.py</code> · check with <code>tests/checkpoints/test_phase2_order_book.py</code></div>
+          </div>
+        </div>
+        <div><div class="k">Check your understanding</div>
+          <details><summary>Why group orders by price instead of one sorted list of every order?</summary>With one list, every add and cancel costs O(total orders). Grouping by price limits the expensive part to the number of price levels, which is far smaller.</details>
+          <details><summary>Why an ordered dict per price level rather than a deque?</summary>Cancels are about a third of all messages and usually hit the middle of a queue. A deque needs O(n) for that; an insertion-ordered dict removes in O(1) and still keeps arrival order.</details>
+          <details><summary>Why does a partial cancel keep the order's place in the queue?</summary>That's the exchange rule: reducing size keeps time priority. In code, changing the quantity in place leaves the order where it is.</details>
+        </div>
+        <div class="interview"><strong>Interview angle.</strong> "Design the data structures for an order book." Name each operation, how often it happens, and the structure that makes it cheap. Follow-up: what changes at a million orders a second? C++ or Rust, arrays indexed by price tick, object pools, one thread per instrument.</div>
+        <div class="deeper"><div class="k">Go deeper · <a href="KNOWLEDGE.md#phase-2-data-structures-python-and-c">KNOWLEDGE.md</a></div><p>C++ version (optional): fill in <code>cpp/orderbook.hpp</code>, which lists the design questions; build and test with <code>g++ -std=c++20 cpp/test_orderbook.cpp -o cpp/test_orderbook</code>.</p><div class="chips"><span class="chip">Cost = operations × frequency</span><span class="chip">Hash maps: dict / unordered_map</span><span class="chip">Ordered maps: sorted list / std::map</span><span class="chip">Queues: deque vs linked list</span><span class="chip">C++ std::list iterators for O(1) cancel</span><span class="chip">Heaps and lazy deletion</span><span class="chip">C++ std::set as an updatable heap</span><span class="chip">Arrays indexed by tick</span><span class="chip">C++ ownership and iterator invalidation</span></div></div>
+      </article>
+
+      <article class="phase" id="phase-3">
+        <div class="phase-head"><span class="phase-num">PHASE 3</span><h3>Matching engine and how to test it</h3><span class="tag">Test</span></div>
+        <p class="goal">The engine matches each incoming order by price-time priority, records trades, rests any limit remainder, and has a full set of edge-case tests.</p>
+        <div class="cols">
+          <div><div class="k">The matching loop</div><ol>
+            <li>Look at the best level on the opposite side.</li>
+            <li>If the incoming price can't reach it, or that side is empty, stop.</li>
+            <li>Trade with the first order in the queue, for the smaller quantity, at the resting order's price.</li>
+            <li>Remove that order if it's used up, and the level if it's empty.</li>
+            <li>Repeat until filled or no longer crossing.</li>
+            <li>A limit order rests what's left; a market order drops it.</li>
+          </ol></div>
+          <div class="stack">
+            <div><div class="k">Edge cases to test</div><ul>
+              <li>Exact fill empties a level</li>
+              <li>Market order bigger than the book, or into an empty book</li>
+              <li>Price beats time</li>
+              <li>Price improvement</li>
+              <li>The sell-side mirror of each</li>
+            </ul></div>
+            <div class="check"><div class="k">Checkpoint</div>All matching tests pass, including fills across several levels.</div>
+            <div><div class="k">You write</div><code>engine/matching_engine.py</code>, <code>tests/test_phase3_matching.py</code> · check with <code>tests/checkpoints/test_phase3_matching.py</code></div>
+          </div>
+        </div>
+        <div><div class="k">Check your understanding</div>
+          <details><summary>At what price does a trade happen?</summary>The resting order's price. The incoming order gets any price improvement.</details>
+          <details><summary>What is differential testing, and why use it here?</summary>Run two implementations on the same random input and require identical output. The repo runs three book structures on random order flow; any disagreement means at least one has a bug that hand-written cases missed.</details>
+          <details><summary>How would you make the engine thread-safe?</summary>Usually you don't: one matching thread per instrument, with queues in and out. Locks in the hot path cost more than they save.</details>
+        </div>
+        <div class="interview"><strong>Interview angle.</strong> "How do you know it's correct?" Unit tests per rule, invariants (quantity conserved, bid below ask), a differential test, and validation against real exchange data.</div>
+        <div class="deeper"><div class="k">Go deeper · <a href="KNOWLEDGE.md#phase-3-matching-rules-and-designing-for-change">KNOWLEDGE.md</a></div><div class="variant"><strong>Variant rules exercise.</strong> Change the rule to price-size priority, then pro-rata, changing only one component each time, and prove nothing else changed with a test (<code>tests/checkpoints/test_variants.py</code> checks this once <code>engine/rules.py</code> exists). Then add IOC and FOK. Code review practice: three buggy C++ books in <code>practice/</code>. See <a href="#rules-variants">Variant rules</a>.</div><div class="chips"><span class="chip">Where each rule plugs in</span><span class="chip">Price-size priority</span><span class="chip">Pro-rata allocation and rounding</span><span class="chip">Iceberg, post-only, self-trade prevention</span><span class="chip">Stop orders and auctions</span><span class="chip">Python overriding vs C++ templates and virtuals</span><span class="chip">Invariants and differential tests</span><span class="chip">Property-based testing</span><span class="chip">C++ sanitizers</span></div></div>
+      </article>
+
+      <article class="phase" id="phase-4">
+        <div class="phase-head"><span class="phase-num">PHASE 4</span><h3>Real data: replay and validate</h3><span class="tag">Validate</span></div>
+        <p class="goal">A full trading day replayed through the engine, with the rebuilt book compared against the exchange's book after every message and the match rate recorded.</p>
+        <div class="variant"><strong>Levels matter.</strong> A <em>level-N</em> file shows the top N price levels on each side, and its message file <strong>only contains events that change those N levels</strong>; anything deeper is left out. Level 1 is just the best bid and ask. For Amazon on 21 June 2012 the level-1 file has 57,515 messages and the level-5 file 155,935: the same day through a narrower or wider window. Start with level 1, use level 5 (or 10) for the main result, and never compare more levels than the file has.</div>
+        <div class="tbl"><table>
+          <thead><tr><th>Case</th><th>What the replay does</th></tr></thead>
+          <tbody>
+            <tr><td>The visible window</td><td>Trust the book only from the best price to the Nth level. When a price comes into view, set its quantity to what the file shows: an <em>unseen</em> placeholder for missing quantity, or remove quantity that has gone. The first row is the first sync (orders resting before the file starts)</td></tr>
+            <tr><td>A known order leaves the window</td><td>Mark it <em>uncertain</em>: it may be cancelled without a message. Events on ids never seen take from unseen placeholders first, then uncertain orders</td></tr>
+            <tr><td>Message sizes are the truth</td><td>If a cancel or execution removes more than the engine holds for that order, take the rest from unseen or uncertain orders at that price; a smaller delete gives the difference back</td></tr>
+            <tr><td>1 New limit order</td><td>Add it; it should never cross the book (count it if it would)</td></tr>
+            <tr><td>2 Partial cancel · 3 Full delete</td><td>Cancel that quantity · cancel the order</td></tr>
+            <tr><td>4 Visible execution</td><td>Group rows with the same time and direction into one incoming order. If every order it hit is known, submit it and compare fills with LOBSTER's; otherwise apply as given. After a mismatch, count it and repair the book</td></tr>
+            <tr><td>5 Hidden execution · 6 Cross trade</td><td>Skip and count: they never touch the visible book</td></tr>
+            <tr><td>7 Trading halt</td><td>Don't compare that row</td></tr>
+          </tbody>
+        </table></div>
+        <div class="cols">
+          <div><div class="k">How the match rate grew on the real Amazon data</div>
+            <div class="tbl"><table>
+              <thead><tr><th>Replay policy</th><th>Level 1</th><th>Level 5</th></tr></thead>
+              <tbody>
+                <tr><td>Every event applied, seeded from the first row</td><td class="num">2.5%</td><td class="num">0.1%</td></tr>
+                <tr><td>+ window sync</td><td class="num">24%</td><td class="num">3%</td></tr>
+                <tr><td>+ uncertain orders</td><td class="num">94.5%</td><td class="num">67%</td></tr>
+                <tr><td>+ message sizes are the truth</td><td class="num">99.99%</td><td class="num">99.2%</td></tr>
+                <tr><td>+ repair after a fill mismatch</td><td class="num">100%</td><td class="num">99.97%</td></tr>
+                <tr><td>+ smaller delete gives the rest back</td><td class="num">100%</td><td class="num">100%</td></tr>
+              </tbody>
+            </table></div>
+            <p class="note">Each row came from investigating the first remaining mismatch. <code>scripts/validate.py --no-sync</code> switches the window sync off.</p>
+          </div>
+          <div class="stack">
+            <div><div class="k">Steps</div><ol>
+              <li>Download a free sample from <a href="https://lobsterdata.com/info/DataSamples.php">LOBSTER</a> (no subscription; e.g. AMZN 21 June 2012 at levels 1 and 5), or generate a synthetic day with <code>scripts/make_synthetic.py --levels 5</code>.</li>
+              <li>Load both files and keep prices as integers.</li>
+              <li>Replay the day, comparing the top N levels after every message.</li>
+              <li>For each mismatch: find it, form a hypothesis, write a failing test, fix it, log it as an issue.</li>
+            </ol></div>
+            <div><div class="k">Bugs you'll likely meet</div><ul>
+              <li>Assuming the message file has every event</li>
+              <li>Comparing more levels than the file has</li>
+              <li>Reading an execution's direction as the buyer's side (it's the resting order's)</li>
+              <li>Comparing mid-way through a group of executions</li>
+              <li>Forgetting the dummy prices; prices loaded as floats</li>
+            </ul></div>
+            <div class="check"><div class="k">Checkpoint</div>Full day replays; 100% of book states, or every remaining mismatch explained; every fill mismatch explained.</div>
+          </div>
+        </div>
+        <p><span class="k">You write</span> the event mapping in <code>data/replay.py</code> (marked TODO; the loader, the loop and the window bookkeeping are provided) and <code>tests/test_phase4_replay.py</code> · check with <code>tests/checkpoints/test_phase4_replay.py</code> and <code>scripts/validate.py</code>. A correct engine matches 100% of book states on the synthetic day and on the real Amazon files; a handful of fills differ because of real exchange behaviour.</p>
+        <div class="interview"><strong>Interview angle.</strong> "Tell me about a hard bug." Use one from this phase: the symptom, your hypothesis, the test that reproduced it, the fix, and how you knew it was fixed. The match-rate table is the shape of a good answer: a number that moved because of a specific discovery.</div>
+        <div class="deeper"><div class="k">Go deeper · <a href="KNOWLEDGE.md#phase-4-market-data-and-replay">KNOWLEDGE.md</a></div><div class="chips"><span class="chip">What a level-N file leaves out</span><span class="chip">L1 / L2 / L3 market data</span><span class="chip">Snapshots, updates and sequence gaps</span><span class="chip">Event sourcing and deterministic replay</span><span class="chip">Debugging against ground truth</span><span class="chip">pandas vs NumPy in hot loops</span></div></div>
+      </article>
+
+      <article class="phase" id="phase-5">
+        <div class="phase-head"><span class="phase-num">PHASE 5</span><h3>Speed and demo</h3><span class="tag">Measure &amp; demo</span></div>
+        <p class="goal">Measured throughput and latency, one optimisation found by profiling and proved by re-measuring, a README with results, and a short demo.</p>
+        <div class="cols">
+          <div><div class="k">Steps</div><ol>
+            <li>Run the benchmark with profiling switched on.</li>
+            <li>Read the profile: find the biggest cost your own code causes.</li>
+            <li>Change one thing; re-run the benchmark and tests; record before and after.</li>
+            <li>Write the README: results table with the machine used, one chart, a diagram of the five parts.</li>
+            <li>Rehearse the demo: the problem in one sentence, a market order walking the book, a full day replayed and checked, the numbers, one design decision and one bug.</li>
+          </ol></div>
+          <div class="stack">
+            <div><div class="k">Measure</div><ul>
+              <li><strong>Throughput:</strong> messages per second</li>
+              <li><strong>Latency:</strong> median and 99th percentile per message</li>
+              <li><strong>Noise:</strong> run several times; report best or median</li>
+            </ul></div>
+            <div class="check"><div class="k">Checkpoint</div>Repo is ready to link on a CV.</div>
+          </div>
+        </div>
+        <div><div class="k">Check your understanding</div>
+          <details><summary>Why report the 99th percentile, not just the average?</summary>Trading cares about the worst moments, such as bursts at the open or on news. An average hides the slow tail.</details>
+          <details><summary>Hint: what does a typical profile show?</summary>One of the largest costs is often not matching at all, but converting directions with <code>Side(...)</code> for every message. A plain dict lookup, and skipping conversions that aren't needed, gives a measurable speed-up, though the gain varies from run to run.</details>
+        </div>
+        <div class="interview"><strong>Interview angle.</strong> "How would you design an exchange?" Gateway and risk checks, then a sequencer that puts every event in one order, then a single-threaded matching engine per instrument, then market data and trade reports. Journal every event so the state can be rebuilt by replay, which is exactly what phase 4 does.</div>
+        <div class="deeper"><div class="k">Go deeper · <a href="KNOWLEDGE.md#phase-5-performance-and-system-design">KNOWLEDGE.md</a></div><div class="chips"><span class="chip">Benchmarking properly</span><span class="chip">Deterministic vs sampling profilers</span><span class="chip">Faster Python: PyPy, Cython, Numba, pybind11</span><span class="chip">C++ speed: memory layout, pools</span><span class="chip">Single-threaded matching, lock-free queues</span><span class="chip">Designing an exchange</span></div></div>
+      </article>
+    </div>
+
+    <h3 style="margin:28px 0 8px">After the five phases</h3>
+    <ul class="prose">
+      <li><strong>C++ rewrite:</strong> port the matching loop and compare speed on the same day.</li>
+      <li><strong>Prediction extension:</strong> measure order-book imbalance, I = (V<sub>bid</sub> − V<sub>ask</sub>) / (V<sub>bid</sub> + V<sub>ask</sub>), and test whether it predicts the next price move against a simple baseline.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="structures">
+  <div class="wrap">
+    <h2>Data structures: complexity and measurement</h2>
+    <p class="sub">Choosing how to store the price levels is the main design decision. Complexity says what happens as the book grows; measurement says what happens at the size you actually have.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Structure (L = price levels)</th><th>Best price</th><th>New level</th><th>Remove level</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Unsorted dict, scan for best</td><td>O(L)</td><td>O(1)</td><td>O(1)</td><td>Simplest; fine until the book is deep</td></tr>
+        <tr><td>Sorted list + bisect</td><td>O(1)</td><td>O(L)</td><td>O(L)</td><td>Shifting is fast C code</td></tr>
+        <tr><td>Heap with lazy deletion</td><td>O(1) amortised</td><td>O(log L)</td><td>O(1), popped later</td><td>Top N levels need a sort</td></tr>
+        <tr><td>Balanced tree / skip list</td><td>O(log L)</td><td>O(log L)</td><td>O(log L)</td><td>Textbook answer; not in Python's standard library</td></tr>
+        <tr><td>Array indexed by price tick</td><td>O(1)</td><td>O(1)</td><td>O(1)</td><td>What production C++ engines use</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3 style="margin:28px 0 10px">The same design in Python and C++</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>Need</th><th>Python (<code>engine/</code>)</th><th>C++ (<code>cpp/orderbook.hpp</code>)</th><th>Cost</th></tr></thead>
+      <tbody>
+        <tr><td>Price levels in order</td><td>sorted <code>list</code> + <code>bisect</code></td><td><code>std::map&lt;Price, Level, greater/less&gt;</code></td><td>best O(1); new level O(L) / O(log L)</td></tr>
+        <tr><td>Find an order by id</td><td><code>dict</code></td><td><code>std::unordered_map</code></td><td>O(1) average</td></tr>
+        <tr><td>Queue at one price (time priority)</td><td>insertion-ordered <code>dict</code></td><td><code>std::list</code> + iterator in the id map</td><td>front and cancel O(1)</td></tr>
+        <tr><td>Size priority at one price</td><td><code>heapq</code> + lazy deletion</td><td><code>std::set</code> keyed (−size, arrival); <code>extract</code> to re-key</td><td>O(log n)</td></tr>
+        <tr><td>Swap the rule</td><td>pass a class (<code>level_cls</code>), override a method</td><td>template parameter: <code>OrderBook&lt;FifoLevel&gt;</code></td><td>no change to the loop</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="charts">
+      <div class="chart" role="img" aria-label="Messages per second on the real Amazon level-5 day: sorted list 100 thousand, unsorted scan 58 thousand, heap 30 thousand">
+        <h3>Real trading day (AMZN, level 5)</h3>
+        <p class="unit">thousand messages per second (higher is faster)</p>
+        <div id="chart-day"></div>
+      </div>
+      <div class="chart" role="img" aria-label="Operations per second on a deep book with 5,000 levels a side: sorted list 306 thousand, unsorted scan 24 thousand, heap 268 thousand">
+        <h3>Deep book, 5,000 levels a side</h3>
+        <p class="unit">thousand operations per second (higher is faster)</p>
+        <div id="chart-deep"></div>
+      </div>
+    </div>
+    <p class="note">From <code>scripts/compare_structures.py</code> on one cloud machine with Python 3.13, for one implementation of each structure; numbers vary by run and machine. On a narrow synthetic book the scan and the heap edge ahead (about 139k and 144k against 126k). On the real day the sorted list wins clearly: the book is wider, and the replay reads the top levels after many messages, which a sorted list answers without sorting. On a deep book the scan is about 12 times slower. Same code, different data, different winner: measure on the data you have.</p>
+  </div>
+</section>
+
+<section id="rules-variants">
+  <div class="wrap">
+    <h2>Variant matching rules</h2>
+    <p class="sub">"Best price first" never changes. Who trades within a price, how a price is shared out, and what happens to the rest of an order are separate decisions, and each one plugs in at exactly one place.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Rule</th><th>Within one price</th><th>Example: resting A 100 then B 300, incoming 200</th><th>Where it plugs in</th></tr></thead>
+      <tbody>
+        <tr><td>Price-time (FIFO)</td><td>Earliest first</td><td>A 100, B 100</td><td>The level's queue (default)</td></tr>
+        <tr><td>Price-size</td><td>Largest remaining first; arrival breaks ties</td><td>B 200</td><td>The level's container: a heap or set keyed on size</td></tr>
+        <tr><td>Pro-rata</td><td>Shared in proportion to size; rounding leftovers by arrival</td><td>A 50, B 150</td><td>The per-level step: allocates across all orders at once</td></tr>
+      </tbody>
+    </table></div>
+    <div class="tbl" style="margin-top:14px"><table>
+      <thead><tr><th>Time in force</th><th>What happens to the part that can't trade now</th></tr></thead>
+      <tbody>
+        <tr><td>GTC (default)</td><td>Rests in the book until cancelled</td></tr>
+        <tr><td>IOC</td><td>Dropped: trade what you can, cancel the rest</td></tr>
+        <tr><td>FOK</td><td>All or nothing: check the available quantity first, and touch nothing if it's short</td></tr>
+      </tbody>
+    </table></div>
+    <div class="stack" style="margin-top:16px">
+      <div class="variant"><strong>The test that ties them together.</strong> With the same orders and no cancels, every rule trades the same quantity at each price and leaves the same depth. Rules change <em>which</em> resting orders fill, never <em>how much</em> trades. A new rule that breaks this has a bug.</div>
+      <div class="code"><button class="copy" type="button">Copy</button><pre>from engine.rules import make_engine
+e = make_engine("price-size")      <span class="c"># or "price-time", "pro-rata"</span></pre></div>
+      <p class="note">Put your rules in <code>engine/rules.py</code> with a <code>make_engine(rule)</code> function; <code>tests/checkpoints/test_variants.py</code> runs once that file exists. More variants to try: iceberg orders (hidden size that rejoins the back of the queue), post-only, self-trade prevention, stop orders, opening auctions. Each one is listed in <code>docs/KNOWLEDGE.md</code> with where it would plug in.</p>
+    </div>
+  </div>
+</section>
+
+<section id="rules">
+  <div class="wrap">
+    <h2>Ground rules</h2>
+    <p class="sub">AI coding tools can be used throughout, on one condition: every line in the repo is understood and can be explained.</p>
+    <ol class="prose stack" style="gap:8px">
+      <li><strong>Write the core logic by hand:</strong> the order book and the matching loop. These are what you'll be asked about.</li>
+      <li><strong>Use AI freely for routine parts:</strong> setup, file loading, plotting, test scaffolding, explaining error messages.</li>
+      <li><strong>Read every suggestion line by line</strong> before adding it, and comment anything that isn't obvious in your own words.</li>
+      <li><strong>Change it and predict:</strong> alter a line, predict what happens, run the tests.</li>
+      <li><strong>Never commit code you can't explain.</strong> At the start of each phase, pick a few random lines from the last one and explain them out loud.</li>
+      <li><strong>Small commits, branches and pull requests, issues for bugs.</strong> Work the way a team does, even alone.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="repo">
+  <div class="wrap">
+    <h2>Repo guide</h2>
+    <p class="sub">The starter folder gives you the docs, the data tools and the scripts. The engine files describe the interface the tests expect and leave the design to you. Each phase has checkpoint tests that tell you when it's done.</p>
+
+    <h3 style="margin-bottom:10px">What's provided and what you write</h3>
+    <div class="tree">
+      <div class="r"><code>docs/index.html</code><span>Provided: this page</span></div>
+      <div class="r"><code>docs/GUIDE.md</code><span>Provided: the same guidance as Markdown, phase by phase</span></div>
+      <div class="r"><code>docs/KNOWLEDGE.md</code><span>Provided: going deeper for each phase, Python and C++ side by side</span></div>
+      <div class="r"><code>docs/WORKFLOW.md</code><span>Provided: the design-to-demo workflow and the artifact each stage leaves</span></div>
+      <div class="r"><code>docs/DESIGN.md</code><span><strong>You fill in:</strong> a template with a prompt per section (phases 1, 2 and 4)</span></div>
+      <div class="r"><code>engine/order.py</code><span><strong>You write:</strong> <code>Order</code> and <code>Trade</code> (phase 1); <code>Side</code> and <code>TimeInForce</code> are provided</span></div>
+      <div class="r"><code>engine/order_book.py</code><span><strong>You write:</strong> the order book (phase 2)</span></div>
+      <div class="r"><code>engine/matching_engine.py</code><span><strong>You write:</strong> the matching loop (phase 3)</span></div>
+      <div class="r"><code>engine/alternatives.py</code><span><strong>You write:</strong> at least one other book structure, for the comparison (phase 2)</span></div>
+      <div class="r"><code>engine/rules.py</code><span>Optional, <strong>you create it:</strong> variant matching rules (phase 3 exercise)</span></div>
+      <div class="r"><code>data/lobster.py</code><span>Provided: loads LOBSTER message and order-book files</span></div>
+      <div class="r"><code>data/replay.py</code><span>Loop and checking provided; <strong>you write</strong> the event mapping, marked TODO (phase 4)</span></div>
+      <div class="r"><code>scripts/</code><span>Provided: <code>make_synthetic.py</code> (a LOBSTER-format test day), <code>validate.py</code>, <code>benchmark.py</code>, <code>compare_structures.py</code>, <code>demo.py</code></span></div>
+      <div class="r"><code>tests/</code><span><strong>Your tests</strong>, one file per phase, each listing the cases to cover</span></div>
+      <div class="r"><code>tests/checkpoints/</code><span>Provided: the "done when" test for each phase, through the public interface only</span></div>
+      <div class="r"><code>cpp/</code><span>Optional: the C++ book. The interface, design questions and tests are provided; you write the book</span></div>
+      <div class="r"><code>practice/</code><span>Code review: three buggy C++ order books, with folded answers</span></div>
+      <div class="r"><code>results/</code><span><strong>Yours:</strong> benchmark tables, profile and charts (phase 5)</span></div>
+    </div>
+
+    <h3 style="margin:32px 0 14px">Get started</h3>
+    <div class="steps">
+      <div class="step"><div><strong>Make your own repo</strong>
+        <p>On GitHub, create a new <strong>empty</strong> repository on your account called <code>order-matching-engine</code> (no README, no .gitignore, no licence). It can stay private while you build; make it public when it's ready for your CV.</p></div></div>
+      <div class="step"><div><strong>Turn the starter folder into your repo</strong>
+        <p>From inside the folder you received (the one with <code>README.md</code> in it):</p>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>git init
+git add .
+git commit -m "Start from the project starter"
+git branch -M main
+git remote add origin https://github.com/&lt;your-username&gt;/order-matching-engine.git
+git push -u origin main</pre></div></div></div>
+      <div class="step"><div><strong>Set up Python (3.10 or newer)</strong>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>python3 -m venv .venv &amp;&amp; source .venv/bin/activate
+python3 -m pip install -r requirements.txt</pre></div></div></div>
+      <div class="step"><div><strong>Check each phase as you finish it</strong>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>python3 -m pytest tests/checkpoints/test_phase1_order.py   <span class="c"># fails until phase 1 is written</span>
+python3 -m pytest tests/                                   <span class="c"># your own tests</span></pre></div>
+        <p>Checkpoint tests check behaviour through the public interface only, so any correct design passes them. They tell you when a phase is done; your own tests in <code>tests/</code> are part of the work.</p></div></div>
+      <div class="step"><div><strong>Data for phase 4</strong>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>python3 scripts/make_synthetic.py --events 30000 --levels 10   <span class="c"># a test day, in LOBSTER format</span>
+M=data/synthetic/SYNTH_2012-06-21_34200000_57600000_message_10.csv
+B=data/synthetic/SYNTH_2012-06-21_34200000_57600000_orderbook_10.csv
+python3 scripts/validate.py $M $B</pre></div>
+        <p>Then the real thing: download a free LOBSTER sample (no subscription needed; for example AMZN on 21 June 2012 at levels 1 and 5) from <a href="https://lobsterdata.com/info/DataSamples.php">LOBSTER</a>, unzip it into <code>data/lobster/</code>, and pass its two files to the same scripts. Start with level 1; use level 5 for your main result. Market data stays out of git (see <code>.gitignore</code>).</p></div></div>
+    </div>
+
+    <h3 style="margin:32px 0 14px">Working habits</h3>
+    <div class="steps">
+      <div class="step"><div><strong>One branch per piece of work</strong>
+        <div class="code"><button class="copy" type="button">Copy</button><pre>git switch -c phase-2-order-book
+<span class="c"># write tests, then code; commit small steps</span>
+git add -A &amp;&amp; git commit -m "Add cancel to OrderBook"
+git push -u origin phase-2-order-book
+<span class="c"># open a pull request on GitHub, review it, merge</span></pre></div></div></div>
+      <div class="step"><div><strong>Record decisions as you make them</strong>
+        <p>Every choice of data structure, rule or policy goes in <code>docs/DESIGN.md</code>: what you chose, the options, and the evidence. These become your interview answers.</p></div></div>
+      <div class="step"><div><strong>Log every bug as an issue</strong>
+        <p>Especially in phase 4: what was expected, what happened, the message number, the test that reproduced it, the fix. These become your interview stories.</p></div></div>
+      <div class="step"><div><strong>Finish with the README and demo</strong>
+        <p>Replace the starter README with your own: what it is, how to run it, a results table with the machine used, one chart and a diagram of the five parts. Then write the CV entry: see <a href="#cv">CV write-up</a> below.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="cv">
+  <div class="wrap">
+    <h2>Write it up for your CV</h2>
+    <p class="sub">The CV entry is the project's last artifact. A reader gives it a few seconds, so it should say what you built, how you know it works, and how fast it is, with numbers. An interviewer will then pick one bullet and ask you to explain it, so every claim must be one you can talk through.</p>
+
+    <h3 style="margin-bottom:10px">The entry</h3>
+    <div class="cv-entry">
+      <div class="title"><b>Order Matching Engine</b><span>Python, C++</span><span>github.com/<span class="ph">[you]</span>/order-matching-engine</span><span><span class="ph">[Month Year]</span></span></div>
+      <ul>
+        <li>Built a limit order book and price-time-priority matching engine in Python (limit and market orders, partial fills, cancels), with <span class="ph">[N]</span> unit and differential tests.</li>
+        <li>Replayed a full NASDAQ trading day (<span class="ph">[M]</span> messages, LOBSTER data) and matched the exchange's own order book on <span class="ph">[X]</span>% of events; traced each mismatch to a root cause and a regression test.</li>
+        <li>Profiled and optimised the hot path to <span class="ph">[Y]</span> messages/s (median <span class="ph">[L]</span> µs per message), a <span class="ph">[Z]</span>% speed-up from removing <span class="ph">[what you changed]</span>.</li>
+      </ul>
+    </div>
+    <p class="note">Three bullets is usually right; four if one is clearly strong. Each follows the same pattern: <strong>action verb → what you built → how you know it works or how much it improved.</strong> Fill the brackets with your own measured numbers.</p>
+
+    <h3 style="margin:30px 0 10px">Bullet bank: choose by the role</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>Angle</th><th>Bullet</th><th>Best for</th></tr></thead>
+      <tbody>
+        <tr><td>Data structures</td><td>Chose the book's data structures from the operation mix (≈50% adds, ≈33% cancels): O(1) best price, O(1) cancel by order id; benchmarked three alternatives on real and deep books</td><td>Software engineer</td></tr>
+        <tr><td>Correctness</td><td>Validated the engine against <span class="ph">[M]</span> real exchange messages: <span class="ph">[X]</span>% of book states matched exactly, plus fill-by-fill checks of every trade</td><td>All</td></tr>
+        <tr><td>Testing</td><td>Wrote <span class="ph">[N]</span> tests, including differential tests that run several implementations on random order flow and require identical results</td><td>Software engineer</td></tr>
+        <tr><td>Performance</td><td>Benchmarked throughput and tail latency (median and p99); found the main cost with cProfile and cut it by <span class="ph">[Z]</span>%</td><td>Quant developer</td></tr>
+        <tr><td>Flexible design</td><td>Made the matching rule pluggable (price-time, price-size, pro-rata; IOC and FOK orders) without changing the core loop, with tests proving all rules trade the same quantity at each price</td><td>Software engineer, quant developer</td></tr>
+        <tr><td>C++</td><td>Ported the order book to C++20 (std::map levels, list + iterator index for O(1) cancel, template policy for the priority rule); <span class="ph">[W]</span>× faster than the Python version on the same data</td><td>Quant developer, low-latency roles</td></tr>
+        <tr><td>Research (extension)</td><td>Tested order-book imbalance as a short-term price signal: trained on the morning, tested on the afternoon, compared with a baseline; <span class="ph">[result, stated honestly]</span></td><td>Quant researcher, data science</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="cols" style="margin-top:28px">
+      <div class="stack">
+        <h3>Rules for the numbers</h3>
+        <ul>
+          <li><strong>Real data, not synthetic.</strong> The match rate and throughput on a CV come from the real LOBSTER day, not the test day.</li>
+          <li><strong>Say what the number is.</strong> "<span class="ph">[Y]</span> messages/s on one laptop core" is credible; an unqualified big number invites suspicion.</li>
+          <li><strong>Best or median of several runs,</strong> with the machine recorded in the README.</li>
+          <li><strong>An honest result is a strong result.</strong> "The signal was real but too small to profit from after costs" is a better story than an overclaim.</li>
+          <li><strong>Only claim what you wrote.</strong> AI help with file loading is fine; the bullets are about the parts you designed and can explain.</li>
+        </ul>
+      </div>
+      <div class="stack">
+        <h3>Skills line</h3>
+        <p>List only what the project used:</p>
+        <p class="interview">Python (pandas, NumPy, pytest, cProfile), C++20 (STL, templates), data structures and algorithms, Git/GitHub, market microstructure (limit order books, LOBSTER/NASDAQ data)</p>
+      </div>
+    </div>
+
+    <h3 style="margin:30px 0 10px">Back every bullet with a story</h3>
+    <p class="sub">Before an interview, prepare a two-minute answer for each bullet: the problem, the options, what you chose and why, and the evidence. Each phase's interview angle is the starting point.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Bullet</th><th>Story to prepare</th></tr></thead>
+      <tbody>
+        <tr><td>Data structures</td><td><a href="#phase-2">Phase 2</a>: the operation mix, the options table, the measurement that surprised you</td></tr>
+        <tr><td>Correctness</td><td><a href="#phase-4">Phase 4</a>: the hardest mismatch, from symptom to fix</td></tr>
+        <tr><td>Performance</td><td><a href="#phase-5">Phase 5</a>: what the profile showed, what you changed, before and after</td></tr>
+        <tr><td>Flexible design</td><td><a href="#phase-3">Phase 3</a>: which rule changes which component, and the test that proves nothing else changed</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="cols" style="margin-top:28px">
+      <div class="stack">
+        <h3>A short version for LinkedIn or a personal site</h3>
+        <div class="code"><button class="copy" type="button">Copy</button><pre style="white-space:pre-wrap">Built an order matching engine (the core of a stock exchange) in Python and C++. It rebuilds a real NASDAQ trading day message by message, matches the exchange's own order book on [X]% of events, and processes [Y] messages a second. Design notes, tests and benchmarks are on GitHub: [link].</pre></div>
+      </div>
+      <div class="stack">
+        <h3>Before you add it</h3>
+        <ul class="checklist">
+          <li>Repo public, README shows results, machine and how to run it</li>
+          <li>Numbers measured on the real LOBSTER day, best or median of several runs</li>
+          <li>Each bullet backed by a story you've said out loud at least once</li>
+          <li>Link checked: it opens the repo and the README renders</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">Order matching engine project guide · Sources: <a href="https://php.lobsterdata.com/info/DataStructure.php">LOBSTER data structure</a> · @helena</div>
+</footer>
+
+<script>
+(function () {
+  // --- interactive order book: the worked example ---
+  var start = function () {
+    return {
+      asks: [{ id: 1, px: 10.02, q: 50 }, { id: 2, px: 10.03, q: 30 }, { id: 3, px: 10.05, q: 100 }],
+      bids: [{ id: 4, px: 9.99, q: 65 }, { id: 5, px: 9.98, q: 60 }],
+      remaining: 60, trades: [], hit: null
+    };
+  };
+  var s = start();
+  var bookEl = document.getElementById("book"), logEl = document.getElementById("log");
+  var stepBtn = document.getElementById("step");
+  var maxQ = 100;
+
+  function row(o, cls) {
+    var w = Math.round((o.q / maxQ) * 100);
+    return '<div class="row ' + cls + (s.hit === o.id ? " hit" : "") + '">' +
+      '<div style="display:flex;justify-content:' + (cls === "ask" ? "flex-start" : "flex-start") + '"><div class="bar" style="width:' + w + '%"></div></div>' +
+      '<div>£' + o.px.toFixed(2) + '</div><div style="text-align:right">' + o.q + '</div></div>';
+  }
+  function render() {
+    var asks = s.asks.slice().reverse().map(function (o) { return row(o, "ask"); }).join("");
+    var bids = s.bids.map(function (o) { return row(o, "bid"); }).join("");
+    var bestAsk = s.asks.length ? s.asks[0].px : null, bestBid = s.bids[0].px;
+    var spread = bestAsk === null ? "no asks left" : "spread £" + (bestAsk - bestBid).toFixed(2);
+    bookEl.innerHTML = '<div class="row label"><span>Sell orders (asks)</span><span>Price</span><span style="text-align:right">Size</span></div>' +
+      asks + '<div class="mid">' + spread + '</div>' + bids +
+      '<div class="row label"><span>Buy orders (bids)</span><span></span><span></span></div>';
+    stepBtn.disabled = s.remaining === 0;
+    stepBtn.textContent = s.trades.length === 0 ? "Send market buy 60, step by step" :
+      (s.remaining > 0 ? "Next fill (" + s.remaining + " left to buy)" : "Order filled");
+  }
+  function step() {
+    if (s.remaining === 0 || !s.asks.length) return;
+    var best = s.asks[0], q = Math.min(best.q, s.remaining);
+    best.q -= q; s.remaining -= q; s.hit = best.id;
+    s.trades.push("Trade " + q + " @ £" + best.px.toFixed(2) + " against resting order " + best.id);
+    if (best.q === 0) { s.asks.shift(); s.hit = null; }
+    logEl.innerHTML = s.trades.map(function (t) { return "<div>" + t + "</div>"; }).join("") +
+      (s.remaining === 0 ? '<div style="color:var(--accent)">Done: 60 bought, average £' +
+        ((50 * 10.02 + 10 * 10.03) / 60).toFixed(4) + "</div>" : "");
+    render();
+  }
+  stepBtn.addEventListener("click", step);
+  document.getElementById("reset").addEventListener("click", function () {
+    s = start(); logEl.innerHTML = '<div style="color:var(--muted)">Trades will appear here.</div>'; render();
+  });
+  render();
+
+  // --- data structure charts (one measure per chart, shared structure order) ---
+  var names = ["Sorted list", "Unsorted scan", "Heap, lazy deletion"];
+  function chart(id, vals, max) {
+    document.getElementById(id).innerHTML = vals.map(function (v, i) {
+      return '<div class="hbar' + (i === 0 ? " ref" : "") + '" tabindex="0">' +
+        '<span>' + names[i] + '</span>' +
+        '<div class="track"><div class="fill" style="width:' + (v / max * 100) + '%"></div></div>' +
+        '<span class="v">' + Math.round(v) + 'k</span>' +
+        '<span class="tip">' + names[i] + ": " + (v * 1000).toLocaleString("en-GB", { maximumFractionDigits: 0 }) + " per second</span></div>";
+    }).join("") + '<div class="hbar" aria-hidden="true" style="padding-top:0"><span></span>' +
+      '<div style="display:flex;justify-content:space-between;color:var(--muted);font-size:0.75rem"><span>0</span><span>' + max / 2 + 'k</span><span>' + max + 'k</span></div><span></span></div>';
+  }
+  chart("chart-day", [99.8, 57.9, 30.4], 120);
+  chart("chart-deep", [305.9, 24.1, 267.6], 400);
+
+  // --- copy buttons ---
+  Array.prototype.forEach.call(document.querySelectorAll(".copy"), function (b) {
+    b.addEventListener("click", function () {
+      var text = b.nextElementSibling.innerText;
+      try {
+        navigator.clipboard.writeText(text).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); },
+          function () { b.textContent = "Select and copy"; });
+      } catch (e) { b.textContent = "Select and copy"; }
+    });
+  });
+})();
+</script>
+</body>
+</html>

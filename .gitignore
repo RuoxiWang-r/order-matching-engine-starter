@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.DS_Store
+# market data is large and licensed: keep it out of git
+data/synthetic/
+data/lobster/
+*.zip
+cpp/test_orderbook
